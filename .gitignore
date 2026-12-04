@@ -1,0 +1,30 @@
+# Python virtual environments (never commit installed packages)
+.venv/
+venv/
+env/
+
+# Python compiled bytecode and cache folders
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Testing and coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environment variables and secrets (API keys, local config)
+.env
+.env.local
+
+# Local vector database files and user documents (keep personal data out of git)
+data/
+documents/
+
+# IDE and editor settings
+.vscode/
+.idea/
+
+# Operating system temporary files
+.DS_Store
+Thumbs.db
