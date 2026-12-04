@@ -16,12 +16,3 @@ Documents (TXT / PDF)
   -> LLM (answer generation from retrieved context)
   -> Answer + Source Citations
 ```
-
-## Learning Roadmap
-
-- [ ] **Phase 1 — Python Foundations**: functions, data structures, classes, file handling, JSON, exceptions, virtual environments.
-- [ ] **Phase 2 — Document Processing**: TXT/PDF reading, metadata extraction, cleaning, chunking with overlap.
-- [ ] **Phase 3 — Embeddings & Semantic Search**: vector representations, cosine similarity, embedding models.
-- [ ] **Phase 4 — Vector Database**: ChromaDB, insert/query, metadata filtering, Top-K retrieval.
-- [ ] **Phase 5 — RAG Pipeline**: retrieval, context construction, prompting, local LLM integration, source citations.
-- [ ] **Phase 6 — Evaluation & Improvements**: Precision@K, Recall@K, reranking, hybrid search, evaluation datasets.
