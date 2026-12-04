@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# Add the project root to Python's import path so "from src..." works in tests
+pythonpath = ["."]
+testpaths = ["tests"]
