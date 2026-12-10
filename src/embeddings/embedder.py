@@ -1,38 +1,20 @@
+"""Embedding helper using LangChain's HuggingFaceEmbeddings wrapper."""
 
-from sentence_transformers import SentenceTransformer
+from langchain_huggingface import HuggingFaceEmbeddings
 
 
-class TextEmbedder:
+# Multilingual model that supports both English and Greek text
+DEFAULT_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 
-    def __init__(
-        self,
-        model_name: str = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
-    ):
-        self.model = SentenceTransformer(model_name)
 
-    def embed_documents(self, texts: list[str]) -> list[list[float]]:
-        if not texts:
-            return []
+def get_embeddings(model_name: str = DEFAULT_MODEL_NAME) -> HuggingFaceEmbeddings:
+    """Create and return a LangChain HuggingFaceEmbeddings instance.
 
-        embeddings = self.model.encode(
-            texts,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-
-        return [
-            [float(value) for value in embedding]
-            for embedding in embeddings
-        ]
-
-    def embed_query(self, text: str) -> list[float]:
-        if not text.strip():
-            raise ValueError("Query cannot be empty")
-
-        embeddings = self.model.encode(
-            [text],
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
-
-        return [float(value) for value in embeddings[0]]
+    The returned object implements LangChain's Embeddings interface, providing
+    `.embed_documents(texts)` for batch indexing and `.embed_query(text)` for queries.
+    """
+    # normalize_embeddings=True scales vectors to unit length (1.0) for cosine similarity
+    return HuggingFaceEmbeddings(
+        model_name=model_name,
+        encode_kwargs={"normalize_embeddings": True},
+    )

@@ -1,5 +1,7 @@
+"""Document chunker built with LangChain's RecursiveCharacterTextSplitter."""
 
-from src.ingestion.loader import Document
+from langchain_core.documents import Document
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 
 def chunk_documents(
@@ -7,10 +9,7 @@ def chunk_documents(
     chunk_size: int = 1000,
     chunk_overlap: int = 150,
 ) -> list[Document]:
-    """
-    Split documents into smaller chunks while preserving metadata.
-    """
-
+    """Split LangChain Documents into smaller overlapping chunks while preserving metadata."""
     if chunk_size <= 0:
         raise ValueError("chunk_size must be greater than zero")
 
@@ -19,50 +18,24 @@ def chunk_documents(
             "chunk_overlap must be non-negative and smaller than chunk_size"
         )
 
-    chunks = []
+    # RecursiveCharacterTextSplitter tries splitting on paragraphs, then lines,
+    # then spaces, and only falls back to individual characters if needed
+    splitter = RecursiveCharacterTextSplitter(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+    )
 
+    chunks: list[Document] = []
     for document in documents:
-        text = document.text.strip()
-
-        if not text:
+        # Skip whitespace-only documents
+        if not document.page_content.strip():
             continue
 
-        start = 0
-        chunk_index = 0
-
-        while start < len(text):
-            end = min(start + chunk_size, len(text))
-
-            # Try to avoid splitting in the middle of a word.
-            if end < len(text):
-                boundary = max(
-                    text.rfind(" ", start, end),
-                    text.rfind("\n", start, end),
-                )
-
-                if boundary > start:
-                    end = boundary
-
-            chunk_text = text[start:end].strip()
-
-            if chunk_text:
-                metadata = {
-                    **document.metadata,
-                    "chunk_index": chunk_index,
-                }
-
-                chunks.append(
-                    Document(
-                        text=chunk_text,
-                        metadata=metadata,
-                    )
-                )
-
-                chunk_index += 1
-
-            if end >= len(text):
-                break
-
-            start = end - chunk_overlap
+        # Split one document at a time so chunk_index restarts at 0 per page/file;
+        # split_documents automatically copies the original metadata to every chunk
+        pieces = splitter.split_documents([document])
+        for index, piece in enumerate(pieces):
+            piece.metadata["chunk_index"] = index
+            chunks.append(piece)
 
     return chunks

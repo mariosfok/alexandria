@@ -1,11 +1,12 @@
-"""Unit tests for the TXT and PDF document loader."""
+"""Unit tests for the LangChain TXT and PDF document loader."""
 
 from pathlib import Path
 
 import pymupdf
 import pytest
+from langchain_core.documents import Document
 
-from src.ingestion.loader import Document, load_directory, load_file
+from src.ingestion.loader import load_directory, load_file
 
 
 def _create_sample_pdf(pdf_path: Path, pages_text: list[str]) -> None:
@@ -28,7 +29,7 @@ def test_load_txt_returns_document_with_metadata(tmp_path: Path) -> None:
 
     assert len(docs) == 1
     assert isinstance(docs[0], Document)
-    assert docs[0].text == "Alexandria is a personal RAG assistant."
+    assert docs[0].page_content == "Alexandria is a personal RAG assistant."
     assert docs[0].metadata == {
         "source": "notes.txt",
         "file_type": "txt",
@@ -53,9 +54,9 @@ def test_load_pdf_returns_one_document_per_non_empty_page(tmp_path: Path) -> Non
     docs = load_file(pdf_file)
 
     assert len(docs) == 2
-    assert docs[0].text == "Page one content."
+    assert docs[0].page_content == "Page one content."
     assert docs[0].metadata == {"source": "paper.pdf", "file_type": "pdf", "page": 1}
-    assert docs[1].text == "Page three content."
+    assert docs[1].page_content == "Page three content."
     assert docs[1].metadata == {"source": "paper.pdf", "file_type": "pdf", "page": 3}
 
 

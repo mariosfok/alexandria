@@ -1,81 +1,76 @@
-"""Document loader for extracting text and metadata from TXT and PDF files."""
+"""Document loader for extracting text and metadata from TXT and PDF files using LangChain."""
 
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
-import pymupdf  # PyMuPDF library for reading PDF files
+from langchain_community.document_loaders import PyMuPDFLoader, TextLoader
+from langchain_core.documents import Document
 
 
 # File extensions currently supported by Alexandria
 SUPPORTED_EXTENSIONS = {".txt", ".pdf"}
 
 
-@dataclass
-class Document:
-    """Represents a loaded piece of text along with its source metadata.
-
-    Attributes:
-        text: The extracted text content.
-        metadata: Extra info used later for filtering and source citations
-            (e.g. source filename, file type, page number).
-    """
-
-    text: str
-    metadata: dict[str, Any]
-
-
 def load_txt(file_path: Path) -> list[Document]:
-    """Read a plain text (.txt) file and return it as a Document list."""
-    # Open the file using UTF-8 encoding so Greek and other Unicode characters work
-    content = file_path.read_text(encoding="utf-8").strip()
+    """Read a plain text (.txt) file and return it as a LangChain Document list."""
+    # TextLoader reads the file into LangChain Document objects (using UTF-8 for Greek/Unicode)
+    loaded_docs = TextLoader(str(file_path), encoding="utf-8").load()
 
-    # Skip empty files so we do not store blank documents later
-    if not content:
-        return []
+    documents: list[Document] = []
+    for doc in loaded_docs:
+        text = doc.page_content.strip()
 
-    return [
-        Document(
-            text=content,
-            metadata={
-                "source": file_path.name,
-                "file_type": "txt",
-                "page": 1,
-            },
+        # Skip empty files so we do not store blank documents later
+        if not text:
+            continue
+
+        # Replace default metadata with clean, consistent keys for citations and filtering
+        documents.append(
+            Document(
+                page_content=text,
+                metadata={
+                    "source": file_path.name,
+                    "file_type": "txt",
+                    "page": 1,
+                },
+            )
         )
-    ]
+
+    return documents
 
 
 def load_pdf(file_path: Path) -> list[Document]:
-    """Read a PDF file and return one Document per non-empty page."""
+    """Read a PDF file and return one LangChain Document per non-empty page."""
+    # PyMuPDFLoader extracts each page as a separate Document with 0-based page numbers
+    loaded_pages = PyMuPDFLoader(str(file_path)).load()
+
     documents: list[Document] = []
+    for doc in loaded_pages:
+        page_text = doc.page_content.strip()
 
-    # 'with' ensures the PDF file is properly closed even if an error occurs
-    with pymupdf.open(file_path) as pdf_doc:
-        # start=1 so page numbers match human-readable PDF page numbers
-        for page_number, page in enumerate(pdf_doc, start=1):
-            page_text = page.get_text("text").strip()
+        # Ignore blank pages (e.g. cover images without selectable text)
+        if not page_text:
+            continue
 
-            # Ignore blank pages (e.g. cover images without selectable text)
-            if not page_text:
-                continue
+        # Convert 0-based PDF page index to 1-based human-readable page number
+        page_number = int(doc.metadata.get("page", 0)) + 1
 
-            documents.append(
-                Document(
-                    text=page_text,
-                    metadata={
-                        "source": file_path.name,
-                        "file_type": "pdf",
-                        "page": page_number,
-                    },
-                )
+        # Keep only the clean metadata keys we need (Chroma requires simple metadata values)
+        documents.append(
+            Document(
+                page_content=page_text,
+                metadata={
+                    "source": file_path.name,
+                    "file_type": "pdf",
+                    "page": page_number,
+                },
             )
+        )
 
     return documents
 
 
 def load_file(file_path: str | Path) -> list[Document]:
-    """Load a single supported file (.txt or .pdf) into Document objects."""
+    """Load a single supported file (.txt or .pdf) into LangChain Document objects."""
     path = Path(file_path)
 
     if not path.exists():

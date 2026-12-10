@@ -1,157 +1,177 @@
-"""Unit tests for the ChromaDB vector store."""
+"""Unit tests for the LangChain ChromaDB vector store helpers."""
 
 from pathlib import Path
 
 import pytest
+from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 
-from src.ingestion.loader import Document
-from src.vectorstore.chroma_store import ChromaVectorStore, SearchResult
+from src.vectorstore.chroma_store import add_chunks, build_chunk_id, get_vector_store
+
+
+class KeywordEmbeddings(Embeddings):
+    """Tiny fake Embeddings class for fast offline testing without downloading a model."""
+
+    def _vector(self, text: str) -> list[float]:
+        lowered = text.lower()
+        if "python" in lowered:
+            return [1.0, 0.0, 0.0]
+        if "pasta" in lowered or "cooking" in lowered:
+            return [0.0, 1.0, 0.0]
+        return [0.0, 0.0, 1.0]
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return [self._vector(text) for text in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
 
 
 def test_add_and_search_returns_most_similar_first(tmp_path: Path) -> None:
-    store = ChromaVectorStore(
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
         collection_name="test_similarity",
         persist_directory=tmp_path / "chroma",
     )
 
     docs = [
         Document(
-            text="Python is great for machine learning.",
+            page_content="Python is great for machine learning.",
             metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
         ),
         Document(
-            text="Mediterranean pasta with olive oil.",
+            page_content="Mediterranean pasta with olive oil.",
             metadata={"source": "recipes.txt", "page": 1, "chunk_index": 0},
         ),
     ]
-    # Orthogonal unit vectors: doc 0 aligns with [1, 0, 0], doc 1 with [0, 1, 0]
-    embeddings = [
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-    ]
-
-    added = store.add_documents(docs, embeddings)
+    added = add_chunks(store, docs)
 
     assert added == 2
-    assert store.count() == 2
+    assert len(store.get()["ids"]) == 2
 
-    results = store.search(query_embedding=[1.0, 0.0, 0.0], top_k=2)
+    results = store.similarity_search_with_relevance_scores("python", k=2)
 
     assert len(results) == 2
-    assert isinstance(results[0], SearchResult)
-    assert results[0].document.text == "Python is great for machine learning."
-    assert results[0].document.metadata["source"] == "ml.txt"
-    assert results[0].score == pytest.approx(1.0, abs=1e-4)
-    assert results[0].score > results[1].score
+    top_doc, top_score = results[0]
+    _, second_score = results[1]
+    assert top_doc.metadata["source"] == "ml.txt"
+    assert top_score == pytest.approx(1.0, abs=1e-3)
+    assert top_score > second_score
 
 
-def test_search_respects_top_k(tmp_path: Path) -> None:
-    store = ChromaVectorStore(
+def test_search_respects_k(tmp_path: Path) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
         collection_name="test_top_k",
         persist_directory=tmp_path / "chroma",
     )
 
     docs = [
-        Document(text=f"Chunk {i}", metadata={"source": "a.txt", "page": 1, "chunk_index": i})
+        Document(
+            page_content=f"Python chunk {i}",
+            metadata={"source": "a.txt", "page": 1, "chunk_index": i},
+        )
         for i in range(3)
     ]
-    embeddings = [
-        [1.0, 0.0, 0.0],
-        [0.8, 0.6, 0.0],
-        [0.0, 1.0, 0.0],
-    ]
-    store.add_documents(docs, embeddings)
+    add_chunks(store, docs)
 
-    results = store.search(query_embedding=[1.0, 0.0, 0.0], top_k=2)
-
+    results = store.similarity_search_with_relevance_scores("python", k=2)
     assert len(results) == 2
 
 
 def test_search_with_metadata_filter(tmp_path: Path) -> None:
-    store = ChromaVectorStore(
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
         collection_name="test_filter",
         persist_directory=tmp_path / "chroma",
     )
 
     docs = [
         Document(
-            text="Exact vector match from python.txt.",
+            page_content="Python tutorial notes.",
             metadata={"source": "python.txt", "page": 1, "chunk_index": 0},
         ),
         Document(
-            text="Filtered target from cooking.txt.",
+            page_content="Cooking pasta at home.",
             metadata={"source": "cooking.txt", "page": 1, "chunk_index": 0},
         ),
     ]
-    embeddings = [
-        [1.0, 0.0, 0.0],
-        [0.0, 1.0, 0.0],
-    ]
-    store.add_documents(docs, embeddings)
+    add_chunks(store, docs)
 
-    # Even though query matches python.txt, the metadata filter restricts to cooking.txt
-    results = store.search(
-        query_embedding=[1.0, 0.0, 0.0],
-        top_k=5,
-        where={"source": "cooking.txt"},
+    # Even though query matches python.txt, the filter restricts results to cooking.txt
+    results = store.similarity_search_with_relevance_scores(
+        "python",
+        k=5,
+        filter={"source": "cooking.txt"},
     )
 
     assert len(results) == 1
-    assert results[0].document.metadata["source"] == "cooking.txt"
+    assert results[0][0].metadata["source"] == "cooking.txt"
 
 
 def test_upsert_updates_instead_of_duplicating(tmp_path: Path) -> None:
-    store = ChromaVectorStore(
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
         collection_name="test_upsert",
         persist_directory=tmp_path / "chroma",
     )
 
     doc_v1 = Document(
-        text="Old text.",
+        page_content="Old python text.",
         metadata={"source": "notes.txt", "page": 1, "chunk_index": 0},
     )
     doc_v2 = Document(
-        text="Updated text.",
+        page_content="Updated python text.",
         metadata={"source": "notes.txt", "page": 1, "chunk_index": 0},
     )
 
-    store.add_documents([doc_v1], [[1.0, 0.0, 0.0]])
-    store.add_documents([doc_v2], [[1.0, 0.0, 0.0]])
+    add_chunks(store, [doc_v1])
+    add_chunks(store, [doc_v2])
 
-    assert store.count() == 1
-    results = store.search([1.0, 0.0, 0.0], top_k=1)
-    assert results[0].document.text == "Updated text."
+    stored = store.get()
+    assert len(stored["ids"]) == 1
+    assert stored["documents"][0] == "Updated python text."
 
 
 def test_persistence_across_store_instances(tmp_path: Path) -> None:
     db_path = tmp_path / "persistent_chroma"
+    embeddings = KeywordEmbeddings()
 
-    store_1 = ChromaVectorStore(collection_name="alexandria", persist_directory=db_path)
-    store_1.add_documents(
-        [Document(text="Saved on disk.", metadata={"source": "disk.txt", "page": 1, "chunk_index": 0})],
-        [[1.0, 0.0, 0.0]],
+    store_1 = get_vector_store(
+        embeddings=embeddings,
+        collection_name="alexandria",
+        persist_directory=db_path,
+    )
+    add_chunks(
+        store_1,
+        [
+            Document(
+                page_content="Python saved on disk.",
+                metadata={"source": "disk.txt", "page": 1, "chunk_index": 0},
+            )
+        ],
     )
 
-    # Re-open the same folder with a brand new ChromaVectorStore instance
-    store_2 = ChromaVectorStore(collection_name="alexandria", persist_directory=db_path)
-    assert store_2.count() == 1
+    # Re-open the same folder with a new Chroma store instance
+    store_2 = get_vector_store(
+        embeddings=embeddings,
+        collection_name="alexandria",
+        persist_directory=db_path,
+    )
+    assert len(store_2.get()["ids"]) == 1
 
 
-def test_empty_store_and_validation_errors(tmp_path: Path) -> None:
-    store = ChromaVectorStore(
-        collection_name="test_errors",
+def test_empty_add_and_build_chunk_id(tmp_path: Path) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_empty",
         persist_directory=tmp_path / "chroma",
     )
 
-    # Searching an empty store returns an empty list instead of crashing
-    assert store.search([1.0, 0.0, 0.0], top_k=5) == []
-    assert store.add_documents([], []) == 0
+    assert add_chunks(store, []) == 0
 
-    with pytest.raises(ValueError):
-        store.add_documents(
-            [Document(text="Mismatch", metadata={"source": "x.txt"})],
-            [],
-        )
-
-    with pytest.raises(ValueError):
-        store.search([1.0, 0.0, 0.0], top_k=0)
+    doc = Document(
+        page_content="Sample",
+        metadata={"source": "notes.pdf", "page": 3, "chunk_index": 2},
+    )
+    assert build_chunk_id(doc) == "notes.pdf::p3::c2"

@@ -1,51 +1,25 @@
+"""Unit tests for the LangChain HuggingFaceEmbeddings helper."""
 
-from src.embeddings.embedder import TextEmbedder
+import math
 
+import pytest
 
-class FakeModel:
-
-    def encode(self, texts, **kwargs):
-        return [
-            [float(len(text)), 1.0, 2.0]
-            for text in texts
-        ]
+from src.embeddings.embedder import get_embeddings
 
 
-def test_embed_documents():
-    embedder = TextEmbedder.__new__(TextEmbedder)
-    embedder.model = FakeModel()
-
-    result = embedder.embed_documents(
-        ["Python is great", "I love AI"]
-    )
-
-    assert len(result) == 2
-    assert len(result[0]) == 3
-
-
-def test_embed_query():
-    embedder = TextEmbedder.__new__(TextEmbedder)
-    embedder.model = FakeModel()
-
-    result = embedder.embed_query("What is Python?")
-
-    assert len(result) == 3
-    assert all(isinstance(value, float) for value in result)
-
-
-def test_empty_documents():
-    embedder = TextEmbedder.__new__(TextEmbedder)
-    embedder.model = FakeModel()
-
-    assert embedder.embed_documents([]) == []
-
-
-def test_empty_query():
-    embedder = TextEmbedder.__new__(TextEmbedder)
-    embedder.model = FakeModel()
-
+def test_embedder_produces_normalized_multilingual_vectors() -> None:
     try:
-        embedder.embed_query("   ")
-        assert False, "Expected ValueError"
-    except ValueError:
-        pass
+        embeddings = get_embeddings()
+    except Exception:
+        pytest.skip("Embedding model not available (needs internet on first run)")
+
+    query_vector = embeddings.embed_query("Τι είναι η Python;")
+    assert len(query_vector) == 384
+
+    # Check that vector norm is ~1.0 because normalize_embeddings=True
+    norm = math.sqrt(sum(value * value for value in query_vector))
+    assert norm == pytest.approx(1.0, abs=1e-3)
+
+    doc_vectors = embeddings.embed_documents(["a", "b"])
+    assert len(doc_vectors) == 2
+    assert len(doc_vectors[0]) == 384

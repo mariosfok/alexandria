@@ -4,7 +4,15 @@ pymupdf>=1.25.0
 # Unit testing
 pytest>=8.0.0
 
+# Local embedding model (used by langchain-huggingface)
 sentence-transformers
 
-# Vector database for storing and searching embeddings
+# Vector database
 chromadb
+
+# LangChain building blocks
+langchain-core
+langchain-community        # document loaders (PyMuPDFLoader, TextLoader)
+langchain-text-splitters   # RecursiveCharacterTextSplitter
+langchain-huggingface      # HuggingFaceEmbeddings
+langchain-chroma           # Chroma vector store wrapper
