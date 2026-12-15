@@ -1,9 +1,9 @@
 # Alexandria
 
 > **Status: Work in Progress (Under Active Development)**
-> The full end-to-end RAG pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, along with a CLI (`main.py`). Phase 6 (retrieval evaluation and search improvements) is up next.
+> The end-to-end RAG pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, exposed via a **FastAPI REST API** (`src/api/server.py`), a **Streamlit Web UI** (`app.py`), a **CLI** (`main.py`), and a **React (Vite)** frontend skeleton (`frontend/`). Phase 6 (retrieval evaluation and search improvements) is up next.
 
-A **Personal Knowledge Base Assistant** built with **Retrieval-Augmented Generation (RAG)** using **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini** so every stage is modular, clean, and easy to follow.
+A **Personal Knowledge Base Assistant** built with **Retrieval-Augmented Generation (RAG)** using **LangChain**, **ChromaDB**, **HuggingFace embeddings**, **Google Gemini**, and **FastAPI** so every stage is modular, clean, and easy to follow.
 
 ---
 
@@ -15,6 +15,7 @@ Alexandria lets you build a private, searchable knowledge base from your own doc
 - **Chunk & Index Locally:** Split long documents with `RecursiveCharacterTextSplitter` and convert them into normalized vector embeddings with `HuggingFaceEmbeddings` (`paraphrase-multilingual-MiniLM-L12-v2`).
 - **Semantic Search:** Store and query chunks persistently in a local **ChromaDB** store (`langchain-chroma`) using cosine similarity, deterministic IDs (upsert), and metadata filtering.
 - **Grounded Answers with Citations:** Retrieve the most relevant chunks, pass them to **Google Gemini** (`langchain-google-genai`), and generate answers backed by **source citations**.
+- **Multiple Interfaces:** Use Alexandria through the **FastAPI REST API** (`/api/health`, `/api/documents`, `/api/upload`, `/api/ask`), the **Streamlit Web UI**, the **CLI**, or the in-progress **React (Vite)** frontend.
 - **Evaluation (Planned):** Measure retrieval quality (e.g., `Precision@K`, `Recall@K`) and iterate on chunking, reranking, and search strategies.
 
 ---
@@ -23,12 +24,13 @@ Alexandria lets you build a private, searchable knowledge base from your own doc
 
 ```text
 Documents (TXT / PDF)
-  -> LangChain Loaders (TextLoader / PyMuPDFLoader)             [Implemented]
-  -> RecursiveCharacterTextSplitter (with overlap)              [Implemented]
-  -> HuggingFaceEmbeddings (multilingual, normalized)           [Implemented]
-  -> LangChain Chroma (persistent store + cosine search)        [Implemented]
-  -> Retriever + Prompt + Google Gemini (langchain-google-genai)[Implemented]
-  -> Answer + Source Citations + CLI (main.py)                  [Implemented]
+  -> LangChain Loaders (TextLoader / PyMuPDFLoader)               [Implemented]
+  -> RecursiveCharacterTextSplitter (with overlap)                [Implemented]
+  -> HuggingFaceEmbeddings (multilingual, normalized)             [Implemented]
+  -> LangChain Chroma (persistent store + cosine search)          [Implemented]
+  -> Retriever + Prompt + Google Gemini (langchain-google-genai)  [Implemented]
+  -> Answer + Source Citations (CLI / Streamlit / FastAPI)        [Implemented]
+  -> React (Vite) Frontend                                        [In Progress]
 ```
 
 ---
@@ -39,7 +41,7 @@ Documents (TXT / PDF)
 - [x] **Phase 2 — Document Processing**: TXT/PDF loading (`TextLoader`, `PyMuPDFLoader`), clean metadata, `RecursiveCharacterTextSplitter`.
 - [x] **Phase 3 — Embeddings**: multilingual vector representations via `HuggingFaceEmbeddings`.
 - [x] **Phase 4 — Vector Database**: persistent `Chroma` store, cosine similarity search, `upsert` deduplication, metadata filtering.
-- [x] **Phase 5 — RAG Pipeline**: end-to-end ingestion, retriever, prompt template, Google Gemini (`langchain-google-genai`), source citations, and CLI (`main.py`).
+- [x] **Phase 5 — RAG Pipeline & Interfaces**: end-to-end ingestion, retriever, prompt template, Google Gemini (`langchain-google-genai`), source citations, CLI (`main.py`), Streamlit UI (`app.py`), FastAPI REST API (`src/api/server.py`), and React (Vite) skeleton (`frontend/`).
 - [ ] **Phase 6 — Evaluation & Improvements**: `Precision@K`, `Recall@K`, evaluation dataset, reranking, and hybrid search.
 
 ---
@@ -51,7 +53,10 @@ alexandria/
 ├── app.py                        # Streamlit web UI for uploading docs and chatting
 ├── main.py                       # CLI for ingesting documents and asking questions
 ├── .env.example                  # Template for your GOOGLE_API_KEY
+├── frontend/                     # React (Vite) frontend skeleton
 ├── src/
+│   ├── api/
+│   │   └── server.py             # FastAPI REST API (/api/health, /documents, /upload, /ask)
 │   ├── ingestion/
 │   │   ├── loader.py             # LangChain TextLoader & PyMuPDFLoader + clean metadata
 │   │   └── chunker.py            # RecursiveCharacterTextSplitter wrapper
@@ -63,6 +68,7 @@ alexandria/
 │       ├── ingest.py             # End-to-end ingestion (load -> chunk -> store)
 │       └── chain.py              # Retriever, prompt template, and Gemini LCEL chain
 ├── tests/
+│   ├── test_api.py
 │   ├── test_loader.py
 │   ├── test_chunker.py
 │   ├── test_embedder.py
@@ -96,14 +102,17 @@ alexandria/
    GOOGLE_API_KEY=your_real_api_key_here
    ```
 
-4. **Index your documents and ask questions (CLI or Web UI):**
+4. **Run Alexandria (CLI, Streamlit UI, or FastAPI backend):**
    ```bash
+   # CLI
    python main.py ingest documents/
    python main.py ask "What are the main ideas in my notes?"
-   ```
-   Or launch the Streamlit Web UI:
-   ```bash
+
+   # Streamlit Web UI
    streamlit run app.py
+
+   # FastAPI REST API (interactive Swagger docs at http://localhost:8000/docs)
+   uvicorn src.api.server:app --reload
    ```
 
 5. **Run the test suite:**
