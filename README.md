@@ -1,7 +1,7 @@
 # Alexandria
 
 > **Status: Work in Progress (Under Active Development)**
-> The end-to-end RAG pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, exposed via a **FastAPI REST API** (`src/api/server.py`), a **Streamlit Web UI** (`app.py`), a **CLI** (`main.py`), and a **React (Vite)** frontend skeleton (`frontend/`). Phase 6 (retrieval evaluation and search improvements) is up next.
+> The end-to-end RAG pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, exposed via a **FastAPI REST API** (`src/api/server.py`), a **Streamlit Web UI** (`app.py`), a **CLI** (`main.py`), and a **React (Vite)** frontend skeleton (`frontend/`).
 
 A **Personal Knowledge Base Assistant** built with **Retrieval-Augmented Generation (RAG)** using **LangChain**, **ChromaDB**, **HuggingFace embeddings**, **Google Gemini**, and **FastAPI** so every stage is modular, clean, and easy to follow.
 
@@ -17,32 +17,6 @@ Alexandria lets you build a private, searchable knowledge base from your own doc
 - **Grounded Answers with Citations:** Retrieve the most relevant chunks, pass them to **Google Gemini** (`langchain-google-genai`), and generate answers backed by **source citations**.
 - **Multiple Interfaces:** Use Alexandria through the **FastAPI REST API** (`/api/health`, `/api/documents`, `/api/upload`, `/api/ask`), the **Streamlit Web UI**, the **CLI**, or the in-progress **React (Vite)** frontend.
 - **Evaluation (Planned):** Measure retrieval quality (e.g., `Precision@K`, `Recall@K`) and iterate on chunking, reranking, and search strategies.
-
----
-
-## Architecture Overview
-
-```text
-Documents (TXT / PDF)
-  -> LangChain Loaders (TextLoader / PyMuPDFLoader)               [Implemented]
-  -> RecursiveCharacterTextSplitter (with overlap)                [Implemented]
-  -> HuggingFaceEmbeddings (multilingual, normalized)             [Implemented]
-  -> LangChain Chroma (persistent store + cosine search)          [Implemented]
-  -> Retriever + Prompt + Google Gemini (langchain-google-genai)  [Implemented]
-  -> Answer + Source Citations (CLI / Streamlit / FastAPI)        [Implemented]
-  -> React (Vite) Frontend                                        [In Progress]
-```
-
----
-
-## Project Roadmap
-
-- [x] **Phase 1 — Python Foundations**: project structure, virtual environment, unit testing with `pytest`.
-- [x] **Phase 2 — Document Processing**: TXT/PDF loading (`TextLoader`, `PyMuPDFLoader`), clean metadata, `RecursiveCharacterTextSplitter`.
-- [x] **Phase 3 — Embeddings**: multilingual vector representations via `HuggingFaceEmbeddings`.
-- [x] **Phase 4 — Vector Database**: persistent `Chroma` store, cosine similarity search, `upsert` deduplication, metadata filtering.
-- [x] **Phase 5 — RAG Pipeline & Interfaces**: end-to-end ingestion, retriever, prompt template, Google Gemini (`langchain-google-genai`), source citations, CLI (`main.py`), Streamlit UI (`app.py`), FastAPI REST API (`src/api/server.py`), and React (Vite) skeleton (`frontend/`).
-- [ ] **Phase 6 — Evaluation & Improvements**: `Precision@K`, `Recall@K`, evaluation dataset, reranking, and hybrid search.
 
 ---
 
