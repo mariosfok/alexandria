@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { checkHealth, getDocuments } from "./api";
+import ChatArea from "./components/ChatArea.jsx";
 import Sidebar from "./components/Sidebar.jsx";
 
 function App() {
@@ -10,7 +11,7 @@ function App() {
   // Knowledge base summary returned by GET /api/documents
   const [documents, setDocuments] = useState({ total_chunks: 0, files: [] });
 
-  // Number of chunks to retrieve per question (passed to POST /api/ask in Commit 4)
+  // Number of chunks to retrieve per question (shared between Sidebar and ChatArea)
   const [k, setK] = useState(5);
 
   async function refreshDocuments() {
@@ -74,20 +75,11 @@ function App() {
           backendOnline={status === "online"}
         />
 
-        <main className="placeholder-card">
-          <h2>Chat Interface Coming Next</h2>
-          <p>
-            Upload your TXT or PDF files from the sidebar on the left. In the next
-            commit we will add the grounded Q&amp;A chat and source citations here.
-          </p>
-          {status === "offline" && (
-            <p className="error-hint">
-              Could not reach FastAPI at <code>http://localhost:8000</code> (
-              {errorMessage}). Start it with:{" "}
-              <code>uvicorn src.api.server:app --reload</code>
-            </p>
-          )}
-        </main>
+        <ChatArea
+          k={k}
+          backendOnline={status === "online"}
+          offlineError={status === "offline" ? errorMessage : ""}
+        />
       </div>
     </div>
   );

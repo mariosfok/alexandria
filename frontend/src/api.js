@@ -65,3 +65,23 @@ export async function uploadDocuments(files) {
 
   return response.json();
 }
+
+/**
+ * Call POST /api/ask with a user question and retrieval count (k).
+ * Returns { answer: string, sources: Array<{ source: string, page: number | string }> }.
+ */
+export async function askQuestion(question, k = 5) {
+  const response = await fetch(`${API_BASE_URL}/api/ask`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ question, k }),
+  });
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response));
+  }
+
+  return response.json();
+}
