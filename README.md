@@ -19,31 +19,6 @@ Once completed, Alexandria will allow you to build a private, searchable knowled
 
 ---
 
-## Architecture Overview
-
-```text
-Documents (TXT / PDF)
-  -> LangChain Loaders (TextLoader / PyMuPDFLoader)       [Implemented]
-  -> RecursiveCharacterTextSplitter (with overlap)        [Implemented]
-  -> HuggingFaceEmbeddings (multilingual, normalized)     [Implemented]
-  -> LangChain Chroma (persistent store + cosine search)  [Implemented]
-  -> Retriever + Prompt + Google Gemini (langchain-google-genai) [Planned]
-  -> Answer + Source Citations                            [Planned]
-```
-
----
-
-## Project Roadmap
-
-- [x] **Phase 1 — Python Foundations**: project structure, virtual environment, unit testing with `pytest`.
-- [x] **Phase 2 — Document Processing**: TXT/PDF loading (`TextLoader`, `PyMuPDFLoader`), clean metadata, `RecursiveCharacterTextSplitter`.
-- [x] **Phase 3 — Embeddings**: multilingual vector representations via `HuggingFaceEmbeddings`.
-- [x] **Phase 4 — Vector Database**: persistent `Chroma` store, cosine similarity search, `upsert` deduplication, metadata filtering.
-- [ ] **Phase 5 — RAG Pipeline**: end-to-end ingestion, retriever, prompt template, Google Gemini (`langchain-google-genai`), source citations, and CLI.
-- [ ] **Phase 6 — Evaluation & Improvements**: `Precision@K`, `Recall@K`, evaluation dataset, reranking, and hybrid search.
-
----
-
 ## Project Structure
 
 ```text
