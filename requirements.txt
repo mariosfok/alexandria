@@ -24,3 +24,9 @@ python-dotenv
 
 # Web UI
 streamlit
+
+# REST API backend (for React frontend)
+fastapi
+uvicorn
+python-multipart
+
