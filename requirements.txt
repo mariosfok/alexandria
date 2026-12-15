@@ -16,3 +16,11 @@ langchain-community        # document loaders (PyMuPDFLoader, TextLoader)
 langchain-text-splitters   # RecursiveCharacterTextSplitter
 langchain-huggingface      # HuggingFaceEmbeddings
 langchain-chroma           # Chroma vector store wrapper
+
+# Google Gemini LLM integration & environment variables
+langchain-google-genai
+python-dotenv
+
+
+# Web UI
+streamlit
