@@ -87,16 +87,16 @@ export async function deleteDocument(filename) {
 }
 
 /**
- * Call POST /api/ask with a user question and retrieval count (k).
+ * Call POST /api/ask with a user question, retrieval count (k), and recent chat history.
  * Returns { answer, sources, reasoning, verified, verification_notes, rewritten_query }.
  */
-export async function askQuestion(question, k = 5) {
+export async function askQuestion(question, k = 5, history = []) {
   const response = await fetch(`${API_BASE_URL}/api/ask`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ question, k }),
+    body: JSON.stringify({ question, k, history }),
   });
 
   if (!response.ok) {

@@ -23,11 +23,22 @@ DEFAULT_PERSIST_DIR = "data/chroma_db"
 # --- Pydantic request & response schemas (validate JSON automatically) ---
 
 
+class ChatMessage(BaseModel):
+    """A previous turn in the conversation used to resolve follow-up questions."""
+
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1)
+
+
 class AskRequest(BaseModel):
     """JSON body expected by POST /api/ask."""
 
     question: str = Field(..., min_length=1, description="User question in English or Greek.")
     k: int = Field(default=5, ge=1, le=20, description="Number of chunks to retrieve.")
+    history: list[ChatMessage] = Field(
+        default_factory=list,
+        description="Recent conversation turns for follow-up context.",
+    )
 
 
 class SourceItem(BaseModel):
@@ -228,6 +239,7 @@ def create_app(
                 llm=current_llm,
                 question=payload.question,
                 k=payload.k,
+                history=[msg.model_dump() for msg in payload.history],
             )
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err)) from err

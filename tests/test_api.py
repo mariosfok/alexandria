@@ -37,6 +37,10 @@ def _make_test_client(tmp_path: Path, answer_text: str = "Python is great [1].")
 
     def fake_llm(prompt_value) -> str:
         prompt_text = prompt_value.to_string()
+        if "standalone question" in prompt_text:
+            return "What does Alexandria use with python?"
+        if "Rewrite the user's question" in prompt_text:
+            return "python"
         if "strict fact-checker" in prompt_text:
             return json.dumps(
                 {
@@ -122,6 +126,33 @@ def test_ask_returns_answer_and_sources(tmp_path: Path) -> None:
     assert data["verified"] is True
     assert data["reasoning"] == "Snippet [1] directly supports the answer."
     assert data["verification_notes"] == []
+
+
+def test_ask_accepts_conversation_history(tmp_path: Path) -> None:
+    client = _make_test_client(tmp_path, answer_text="Alexandria uses Python [1].")
+
+    client.post(
+        "/api/upload",
+        files=[("files", ("python_guide.txt", b"Alexandria uses Python and FastAPI.", "text/plain"))],
+    )
+
+    response = client.post(
+        "/api/ask",
+        json={
+            "question": "πως λεγεται;",
+            "k": 3,
+            "history": [
+                {"role": "user", "content": "Tell me about Alexandria"},
+                {"role": "assistant", "content": "Alexandria is a RAG app."},
+            ],
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer"] == "Alexandria uses Python [1]."
+    assert data["sources"] == [{"source": "python_guide.txt", "page": 1}]
+    assert data["rewritten_query"] == "What does Alexandria use with python?"
 
 
 def test_ask_blank_question_returns_400(tmp_path: Path) -> None:

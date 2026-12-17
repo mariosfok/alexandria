@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { askQuestion } from "../api";
+import MarkdownAnswer from "./MarkdownAnswer.jsx";
 
 /**
  * Main chat panel where users ask questions about their indexed documents
@@ -24,13 +25,19 @@ function ChatArea({ k, backendOnline, offlineError }) {
     const trimmed = input.trim();
     if (!trimmed || isLoading || !backendOnline) return;
 
+    // Include the last 6 non-error messages so follow-up questions keep context
+    const recentHistory = messages
+      .filter((msg) => !msg.isError && msg.content?.trim())
+      .slice(-6)
+      .map((msg) => ({ role: msg.role, content: msg.content }));
+
     // Immediately show the user's message in the chat history
     setMessages((prev) => [...prev, { role: "user", content: trimmed }]);
     setInput("");
     setIsLoading(true);
 
     try {
-      const result = await askQuestion(trimmed, k);
+      const result = await askQuestion(trimmed, k, recentHistory);
       setMessages((prev) => [
         ...prev,
         {
@@ -143,7 +150,13 @@ function ChatArea({ k, backendOnline, offlineError }) {
                     <span className="verify-badge verify-revised">Revised</span>
                   )}
               </div>
-              <div className="message-content">{msg.content}</div>
+              {msg.role === "assistant" && !msg.isError ? (
+                <div className="message-content markdown-body">
+                  <MarkdownAnswer content={msg.content} />
+                </div>
+              ) : (
+                <div className="message-content">{msg.content}</div>
+              )}
 
               {msg.role === "assistant" &&
                 !msg.isError &&

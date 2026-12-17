@@ -71,13 +71,17 @@ def _make_scripted_llm(
     reason_payload: dict | None = None,
     verify_payload: dict | None = None,
     rewrite_text: str = "python",
+    contextualize_text: str | None = None,
 ) -> tuple[RunnableLambda, list[str]]:
-    """Build an offline fake LLM that responds to rewrite, reason, and verify prompts."""
+    """Build an offline fake LLM for contextualize, rewrite, reason, and verify prompts."""
     captured_prompts: list[str] = []
 
     def fake_llm(prompt_value) -> str:
         prompt_text = prompt_value.to_string()
         captured_prompts.append(prompt_text)
+
+        if "standalone question" in prompt_text:
+            return contextualize_text or "python"
 
         if "strict fact-checker" in prompt_text:
             payload = verify_payload or {
@@ -226,6 +230,91 @@ def test_ask_question_rewrites_query_when_first_search_below_threshold(
     assert len(response.sources) == 1
     assert response.sources[0].metadata["source"] == "ml.txt"
     assert response.answer == "Python is a programming language [1]."
+
+
+def test_ask_question_falls_back_to_top_k_when_all_scores_below_threshold(
+    tmp_path: Path,
+) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_smart_fallback",
+        persist_directory=tmp_path / "chroma",
+    )
+    add_chunks(
+        store,
+        [
+            Document(
+                page_content="Python is a programming language.",
+                metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
+            )
+        ],
+    )
+
+    # Both the original question and rewrite score 0.0 (< 0.25) against KeywordEmbeddings,
+    # yet smart fallback still passes the best chunk to Reason + Self-Check.
+    llm, _ = _make_scripted_llm(
+        rewrite_text="τι ονομα εχει;",
+        reason_payload={
+            "reasoning": "Fallback snippet [1] has the relevant name.",
+            "draft_answer": "It is called Python [1].",
+        },
+    )
+
+    response = ask_question(
+        store=store,
+        llm=llm,
+        question="πως λεγεται;",
+        k=3,
+    )
+
+    assert response.answer == "It is called Python [1]."
+    assert len(response.sources) == 1
+    assert response.sources[0].metadata["source"] == "ml.txt"
+    assert response.rewritten_query == "τι ονομα εχει;"
+
+
+def test_ask_question_uses_chat_history_for_follow_up(tmp_path: Path) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_chat_history",
+        persist_directory=tmp_path / "chroma",
+    )
+    add_chunks(
+        store,
+        [
+            Document(
+                page_content="Python is a programming language.",
+                metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
+            )
+        ],
+    )
+
+    llm, captured_prompts = _make_scripted_llm(
+        contextualize_text="Πώς λέγεται η γλώσσα Python;",
+        reason_payload={
+            "reasoning": "Resolved follow-up matched snippet [1].",
+            "draft_answer": "Η γλώσσα λέγεται Python [1].",
+        },
+    )
+
+    history = [
+        {"role": "user", "content": "Πες μου για την Python"},
+        {"role": "assistant", "content": "Η Python είναι γλώσσα προγραμματισμού."},
+    ]
+
+    response = ask_question(
+        store=store,
+        llm=llm,
+        question="πως λεγεται;",
+        k=3,
+        history=history,
+    )
+
+    assert "Πες μου για την Python" in captured_prompts[0]
+    assert response.rewritten_query == "Πώς λέγεται η γλώσσα Python;"
+    assert response.answer == "Η γλώσσα λέγεται Python [1]."
+    assert len(response.sources) == 1
+    assert response.sources[0].metadata["source"] == "ml.txt"
 
 
 def test_ask_question_empty_store_skips_llm(tmp_path: Path) -> None:

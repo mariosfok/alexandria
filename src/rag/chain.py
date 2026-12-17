@@ -17,6 +17,19 @@ from langchain_google_genai import ChatGoogleGenerativeAI
 
 DEFAULT_LLM_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_MIN_SCORE = 0.25
+MAX_HISTORY_MESSAGES = 6
+
+CONTEXTUALIZE_PROMPT_TEMPLATE = """Given the recent conversation history and the user's latest question, rewrite the latest question into a clear, self-contained standalone question in the same language.
+If the latest question uses pronouns or is a short follow-up (such as "πως λεγεται;" or "tell me more"), resolve what it refers to using the conversation history.
+If the latest question is already self-contained, return it unchanged.
+Return ONLY the standalone question with no quotes or extra explanation.
+
+Conversation history:
+{history}
+
+Latest question: {question}
+
+Standalone question:"""
 
 REWRITE_PROMPT_TEMPLATE = """Rewrite the user's question into a short, clear search query for a vector database.
 Keep only the main concepts and keywords so semantic search can find relevant documents.
@@ -27,17 +40,21 @@ Original question: {question}
 Search query:"""
 
 REASON_PROMPT_TEMPLATE = """You are Alexandria, a helpful personal knowledge base assistant.
-Analyze the numbered context snippets below and draft a grounded answer to the user's question.
+Analyze the numbered context snippets below and draft a clear, natural, well-structured answer to the user's question.
 
 Rules:
 - Use ONLY facts explicitly stated in the provided context snippets.
 - Write both "reasoning" and "draft_answer" in the same language as the user's question (e.g. English or Greek).
-- Cite sources inline inside "draft_answer" using [1], [2], etc. matching the context snippet numbers.
+- Style "draft_answer" cleanly for easy reading:
+  - Start with a concise, direct summary sentence or short paragraph.
+  - Use clean Markdown when helpful: **bold** key terms, bullet lists (-) or numbered lists for multiple points/steps, and `backticks` for code or technical identifiers.
+  - Avoid long walls of text or robotic phrasing.
+- Place inline citations [1], [2], etc. cleanly at the end of supported claims.
 - If the context does not contain enough information, clearly state that in "draft_answer".
-- Reply ONLY with valid JSON matching this exact structure (no markdown or extra text):
+- Reply ONLY with valid JSON matching this exact structure (no markdown fence around the JSON):
 {{
   "reasoning": "1-3 concise sentences explaining which snippets hold relevant facts and whether they are sufficient.",
-  "draft_answer": "Grounded answer with inline [1], [2] citations."
+  "draft_answer": "Well-structured Markdown answer with inline [1], [2] citations."
 }}
 
 Context:
@@ -52,11 +69,11 @@ Check for:
 1. Any claim in the draft answer not supported by the context snippets (hallucinations).
 2. Incorrect or missing [1], [2] citation numbers.
 
-Reply ONLY with valid JSON matching this exact structure (no markdown or extra text):
+Reply ONLY with valid JSON matching this exact structure (no markdown fence around the JSON):
 {{
   "verified": true,
   "issues": [],
-  "final_answer": "If verified is true, repeat the draft answer. If issues were found, write a corrected, strictly grounded answer in the same language as the question."
+  "final_answer": "If verified is true, repeat the draft answer preserving its clean Markdown formatting. If issues were found, write a corrected, strictly grounded, well-formatted Markdown answer in the same language as the question."
 }}
 
 Context:
@@ -145,6 +162,44 @@ def _run_prompt(llm: Runnable, template: str, variables: dict[str, str]) -> str:
     return chain.invoke(variables)
 
 
+def format_history(
+    history: list[dict[str, str]] | None,
+    max_messages: int = MAX_HISTORY_MESSAGES,
+) -> str:
+    """Format the most recent conversation turns into readable plain text."""
+    if not history:
+        return ""
+
+    lines: list[str] = []
+    for msg in history[-max_messages:]:
+        content = str(msg.get("content", "")).strip()
+        if not content:
+            continue
+        role_label = "User" if msg.get("role") == "user" else "Assistant"
+        lines.append(f"{role_label}: {content}")
+
+    return "\n".join(lines)
+
+
+def contextualize_question(
+    llm: Runnable,
+    question: str,
+    history: list[dict[str, str]] | None,
+) -> str:
+    """Resolve follow-up questions into a standalone question using chat history."""
+    history_text = format_history(history)
+    if not history_text:
+        return question
+
+    standalone = _run_prompt(
+        llm,
+        CONTEXTUALIZE_PROMPT_TEMPLATE,
+        {"history": history_text, "question": question},
+    )
+    cleaned = standalone.strip().strip('"').strip("'")
+    return cleaned if cleaned else question
+
+
 def rewrite_query(llm: Runnable, question: str) -> str:
     """Rewrite a user question into a cleaner semantic search query."""
     rewritten = _run_prompt(llm, REWRITE_PROMPT_TEMPLATE, {"question": question})
@@ -159,7 +214,7 @@ def search_relevant_chunks(
     k: int = 5,
     min_score: float = DEFAULT_MIN_SCORE,
 ) -> tuple[list[Document], str | None]:
-    """Stage 1 (Search): retrieve chunks above min_score, retrying once with a rewritten query."""
+    """Stage 1 (Search): retrieve chunks above min_score, retrying and falling back to top-k."""
     # Short-circuit if the collection has no documents so we never call the LLM needlessly
     if not store.get(include=[])["ids"]:
         return [], None
@@ -171,12 +226,18 @@ def search_relevant_chunks(
 
     # No chunk met the similarity threshold; rewrite the query once and search again
     rewritten = rewrite_query(llm, question)
-    if rewritten.lower() == question.strip().lower():
-        return [], rewritten
+    retry_results: list[tuple[Document, float]] = []
+    if rewritten.lower() != question.strip().lower():
+        retry_results = store.similarity_search_with_relevance_scores(rewritten, k=k)
+        retry_docs = [doc for doc, score in retry_results if score >= min_score]
+        if retry_docs:
+            return retry_docs, rewritten
 
-    retry_results = store.similarity_search_with_relevance_scores(rewritten, k=k)
-    retry_docs = [doc for doc, score in retry_results if score >= min_score]
-    return retry_docs, rewritten
+    # Smart fallback: if no chunk reached min_score, pass the highest-scoring
+    # candidates anyway so Stage 2 (Reason) and Stage 3 (Self-Check) decide.
+    best_candidates = retry_results if retry_results else results
+    best_sorted = sorted(best_candidates, key=lambda item: item[1], reverse=True)
+    return [doc for doc, _ in best_sorted[:k]], rewritten
 
 
 def reason_and_draft(llm: Runnable, question: str, context: str) -> tuple[str, str]:
@@ -246,6 +307,7 @@ def ask_question(
     question: str,
     k: int = 5,
     min_score: float = DEFAULT_MIN_SCORE,
+    history: list[dict[str, str]] | None = None,
 ) -> RAGResponse:
     """Run Search -> Reason -> Verify -> Cited Final Answer on the knowledge base."""
     if not question.strip():
@@ -257,31 +319,52 @@ def ask_question(
     if not 0.0 <= min_score <= 1.0:
         raise ValueError("min_score must be between 0.0 and 1.0")
 
-    # Stage 1: Search relevant chunks (with 1x query rewrite fallback)
-    docs, rewritten_query = search_relevant_chunks(
+    # Short-circuit on an empty database before making any LLM calls
+    if not store.get(include=[])["ids"]:
+        return RAGResponse(
+            answer="No relevant documents were found in the knowledge base.",
+            sources=[],
+            reasoning="The knowledge base is currently empty.",
+            verified=True,
+        )
+
+    # Resolve follow-up references (e.g. "πως λεγεται;") using recent chat history
+    effective_question = contextualize_question(llm, question, history)
+
+    # Stage 1: Search relevant chunks (with 1x query rewrite + top-k smart fallback)
+    docs, search_rewritten = search_relevant_chunks(
         store=store,
         llm=llm,
-        question=question,
+        question=effective_question,
         k=k,
         min_score=min_score,
     )
+
+    displayed_rewrite = search_rewritten
+    if (
+        displayed_rewrite is None
+        and effective_question.strip().lower() != question.strip().lower()
+    ):
+        displayed_rewrite = effective_question
 
     if not docs:
         return RAGResponse(
             answer="No relevant documents were found in the knowledge base.",
             sources=[],
-            reasoning="No document chunks matched the question above the relevance threshold.",
+            reasoning="No document chunks matched the question.",
             verified=True,
-            rewritten_query=rewritten_query,
+            rewritten_query=displayed_rewrite,
         )
 
     context = format_docs(docs)
 
     # Stage 2: Reason over evidence and write a draft answer
-    reasoning, draft_answer = reason_and_draft(llm, question, context)
+    reasoning, draft_answer = reason_and_draft(llm, effective_question, context)
 
     # Stage 3: Self-check the draft against the retrieved context
-    verified, issues, final_answer = verify_answer(llm, question, context, draft_answer)
+    verified, issues, final_answer = verify_answer(
+        llm, effective_question, context, draft_answer
+    )
 
     # Stage 4: Keep only the sources that were actually cited in the final answer
     cited_sources = filter_cited_sources(docs, final_answer)
@@ -292,5 +375,5 @@ def ask_question(
         reasoning=reasoning,
         verified=verified,
         verification_notes=issues,
-        rewritten_query=rewritten_query,
+        rewritten_query=displayed_rewrite,
     )
