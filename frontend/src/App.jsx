@@ -53,16 +53,26 @@ function App() {
 
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div>
-          <h1>Alexandria</h1>
-          <p className="subtitle">Personal Knowledge Base Assistant (RAG)</p>
+      <header className="app-topbar">
+        <div className="topbar-left">
+          {/* Subtle retro 4-bar warm color bookmark emblem + app title */}
+          <div className="brand-lockup">
+            <span className="retro-mark" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
+            <h1>Alexandria</h1>
+            <span className="brand-tag">LIBRARY · RAG</span>
+          </div>
         </div>
 
         <span className={`status-badge status-${status}`}>
-          {status === "checking" && "Checking backend..."}
-          {status === "online" && "Backend Online"}
-          {status === "offline" && "Backend Offline"}
+          <span className="status-dot" aria-hidden="true" />
+          {status === "checking" && "Checking"}
+          {status === "online" && "Online"}
+          {status === "offline" && "Offline"}
         </span>
       </header>
 
