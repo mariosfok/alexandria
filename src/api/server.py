@@ -42,6 +42,10 @@ class AskResponse(BaseModel):
 
     answer: str
     sources: list[SourceItem]
+    reasoning: str = ""
+    verified: bool = False
+    verification_notes: list[str] = Field(default_factory=list)
+    rewritten_query: str | None = None
 
 
 class DocumentsResponse(BaseModel):
@@ -241,7 +245,14 @@ def create_app(
                 seen.add(key)
                 sources.append(SourceItem(source=source_name, page=page))
 
-        return AskResponse(answer=response.answer, sources=sources)
+        return AskResponse(
+            answer=response.answer,
+            sources=sources,
+            reasoning=response.reasoning,
+            verified=response.verified,
+            verification_notes=response.verification_notes,
+            rewritten_query=response.rewritten_query,
+        )
 
     return app
 

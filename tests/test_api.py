@@ -1,5 +1,6 @@
 """Offline unit tests for the FastAPI REST API endpoints."""
 
+import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -33,8 +34,25 @@ def _make_test_client(tmp_path: Path, answer_text: str = "Python is great [1].")
         collection_name="test_api_collection",
         persist_directory=tmp_path / "chroma",
     )
-    fake_llm = RunnableLambda(lambda _prompt: answer_text)
-    app = create_app(store=store, llm=fake_llm)
+
+    def fake_llm(prompt_value) -> str:
+        prompt_text = prompt_value.to_string()
+        if "strict fact-checker" in prompt_text:
+            return json.dumps(
+                {
+                    "verified": True,
+                    "issues": [],
+                    "final_answer": answer_text,
+                }
+            )
+        return json.dumps(
+            {
+                "reasoning": "Snippet [1] directly supports the answer.",
+                "draft_answer": answer_text,
+            }
+        )
+
+    app = create_app(store=store, llm=RunnableLambda(fake_llm))
     return TestClient(app)
 
 
@@ -101,6 +119,9 @@ def test_ask_returns_answer_and_sources(tmp_path: Path) -> None:
     data = response.json()
     assert data["answer"] == "Alexandria uses Python [1]."
     assert data["sources"] == [{"source": "python_guide.txt", "page": 1}]
+    assert data["verified"] is True
+    assert data["reasoning"] == "Snippet [1] directly supports the answer."
+    assert data["verification_notes"] == []
 
 
 def test_ask_blank_question_returns_400(tmp_path: Path) -> None:

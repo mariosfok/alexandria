@@ -37,6 +37,10 @@ function ChatArea({ k, backendOnline, offlineError }) {
           role: "assistant",
           content: result.answer,
           sources: result.sources || [],
+          reasoning: result.reasoning || "",
+          verified: Boolean(result.verified),
+          verificationNotes: result.verification_notes || [],
+          rewrittenQuery: result.rewritten_query || null,
         },
       ]);
     } catch (err) {
@@ -124,10 +128,62 @@ function ChatArea({ k, backendOnline, offlineError }) {
                 msg.isError ? "message-error" : ""
               }`}
             >
-              <div className="message-role">
-                {msg.role === "user" ? "You" : "Alexandria"}
+              <div className="message-header-row">
+                <span className="message-role">
+                  {msg.role === "user" ? "You" : "Alexandria"}
+                </span>
+
+                {msg.role === "assistant" && !msg.isError && msg.verified && (
+                  <span className="verify-badge verify-ok">Verified</span>
+                )}
+                {msg.role === "assistant" &&
+                  !msg.isError &&
+                  !msg.verified &&
+                  msg.verificationNotes?.length > 0 && (
+                    <span className="verify-badge verify-revised">Revised</span>
+                  )}
               </div>
               <div className="message-content">{msg.content}</div>
+
+              {msg.role === "assistant" &&
+                !msg.isError &&
+                (msg.reasoning ||
+                  msg.rewrittenQuery ||
+                  msg.verificationNotes?.length > 0) && (
+                  <details className="reasoning-box">
+                    <summary>
+                      <span>Reasoning &amp; Self-Check</span>
+                    </summary>
+                    <div className="reasoning-body">
+                      {msg.rewrittenQuery && (
+                        <p>
+                          <span className="reasoning-label">Search refined:</span>{" "}
+                          &ldquo;{msg.rewrittenQuery}&rdquo;
+                        </p>
+                      )}
+                      {msg.reasoning && (
+                        <p>
+                          <span className="reasoning-label">Reasoning:</span>{" "}
+                          {msg.reasoning}
+                        </p>
+                      )}
+                      <div>
+                        <span className="reasoning-label">Self-Check:</span>{" "}
+                        {msg.verified && msg.verificationNotes?.length === 0 ? (
+                          <span>
+                            Passed &mdash; all claims matched the retrieved sources.
+                          </span>
+                        ) : (
+                          <ul className="reasoning-notes">
+                            {msg.verificationNotes.map((note, noteIdx) => (
+                              <li key={noteIdx}>{note}</li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    </div>
+                  </details>
+                )}
 
               {msg.sources && msg.sources.length > 0 && (
                 <details className="sources-box">
@@ -161,7 +217,7 @@ function ChatArea({ k, backendOnline, offlineError }) {
                 <i />
                 <i />
               </span>
-              <span>Searching library...</span>
+              <span>Searching, reasoning &amp; verifying...</span>
             </div>
           </div>
         )}

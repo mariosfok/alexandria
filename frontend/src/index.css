@@ -711,6 +711,14 @@ code {
   color: var(--danger-ink);
 }
 
+.message-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
 .message-role {
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -718,12 +726,84 @@ code {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   opacity: 0.7;
-  margin-bottom: 0.35rem;
+}
+
+.verify-badge {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.verify-ok {
+  background-color: var(--sage-bg);
+  color: var(--sage-ink);
+  border-color: #c3decb;
+}
+
+.verify-revised {
+  background-color: var(--amber-bg);
+  color: var(--amber-ink);
+  border-color: #e5d2ab;
 }
 
 .message-content {
   white-space: pre-wrap;
   word-break: break-word;
+}
+
+/* Collapsible Reasoning & Self-Check Drawer */
+.reasoning-box {
+  margin-top: 0.8rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--border-soft);
+  font-size: 0.83rem;
+}
+
+.reasoning-box summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  list-style: none;
+}
+
+.reasoning-box summary::-webkit-details-marker {
+  display: none;
+}
+
+.reasoning-body {
+  margin-top: 0.55rem;
+  padding: 0.65rem 0.8rem;
+  background-color: var(--bg-window);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  color: var(--ink-secondary);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.reasoning-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+}
+
+.reasoning-notes {
+  margin-top: 0.25rem;
+  padding-left: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
 }
 
 /* Collapsible Citation Drawer */

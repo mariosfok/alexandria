@@ -1,5 +1,6 @@
-"""Offline unit tests for the end-to-end RAG ingestion and Gemini chain pipeline."""
+"""Offline unit tests for the 4-stage Self-Checking RAG pipeline."""
 
+import json
 from pathlib import Path
 
 import pytest
@@ -65,7 +66,42 @@ def test_format_docs_includes_numbers_and_metadata() -> None:
     assert "RAG stands for Retrieval-Augmented Generation." in formatted
 
 
-def test_ask_question_retrieves_context_and_runs_chain(tmp_path: Path) -> None:
+def _make_scripted_llm(
+    *,
+    reason_payload: dict | None = None,
+    verify_payload: dict | None = None,
+    rewrite_text: str = "python",
+) -> tuple[RunnableLambda, list[str]]:
+    """Build an offline fake LLM that responds to rewrite, reason, and verify prompts."""
+    captured_prompts: list[str] = []
+
+    def fake_llm(prompt_value) -> str:
+        prompt_text = prompt_value.to_string()
+        captured_prompts.append(prompt_text)
+
+        if "strict fact-checker" in prompt_text:
+            payload = verify_payload or {
+                "verified": True,
+                "issues": [],
+                "final_answer": (reason_payload or {}).get(
+                    "draft_answer", "Python is great [1]."
+                ),
+            }
+            return json.dumps(payload)
+
+        if "Rewrite the user's question" in prompt_text:
+            return rewrite_text
+
+        payload = reason_payload or {
+            "reasoning": "Snippet [1] directly discusses Python.",
+            "draft_answer": "Python is great [1].",
+        }
+        return json.dumps(payload)
+
+    return RunnableLambda(fake_llm), captured_prompts
+
+
+def test_ask_question_runs_reason_verify_and_filters_cited_sources(tmp_path: Path) -> None:
     store = get_vector_store(
         embeddings=KeywordEmbeddings(),
         collection_name="test_ask_chain",
@@ -79,31 +115,117 @@ def test_ask_question_retrieves_context_and_runs_chain(tmp_path: Path) -> None:
                 metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
             ),
             Document(
+                page_content="Python also powers FastAPI backends.",
+                metadata={"source": "web.txt", "page": 2, "chunk_index": 0},
+            ),
+            Document(
                 page_content="Mediterranean pasta with olive oil.",
                 metadata={"source": "recipes.txt", "page": 1, "chunk_index": 0},
             ),
         ],
     )
 
-    captured_prompts: list[str] = []
-
-    def fake_llm(prompt_value) -> str:
-        captured_prompts.append(prompt_value.to_string())
-        return "Python is great [1]."
+    llm, captured_prompts = _make_scripted_llm(
+        reason_payload={
+            "reasoning": "Snippet [1] answers the ML question; pasta was filtered out.",
+            "draft_answer": "Python is great for ML [1].",
+        }
+    )
 
     response = ask_question(
         store=store,
-        llm=RunnableLambda(fake_llm),
+        llm=llm,
         question="Why use python?",
-        k=1,
+        k=3,
     )
 
     assert isinstance(response, RAGResponse)
-    assert response.answer == "Python is great [1]."
+    assert response.answer == "Python is great for ML [1]."
+    assert response.verified is True
+    assert response.verification_notes == []
+    assert response.reasoning == "Snippet [1] answers the ML question; pasta was filtered out."
+    # Only the cited [1] source (ml.txt) should remain, not web.txt or recipes.txt
     assert len(response.sources) == 1
     assert response.sources[0].metadata["source"] == "ml.txt"
+    assert len(captured_prompts) == 2
     assert "ml.txt" in captured_prompts[0]
-    assert "Why use python?" in captured_prompts[0]
+    assert "recipes.txt" not in captured_prompts[0]
+
+
+def test_ask_question_self_check_revises_ungrounded_draft(tmp_path: Path) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_self_check_revise",
+        persist_directory=tmp_path / "chroma",
+    )
+    add_chunks(
+        store,
+        [
+            Document(
+                page_content="Python is used for AI.",
+                metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
+            )
+        ],
+    )
+
+    llm, _ = _make_scripted_llm(
+        reason_payload={
+            "reasoning": "Snippet [1] mentions AI.",
+            "draft_answer": "Python was created in 2025 for AI [1].",
+        },
+        verify_payload={
+            "verified": False,
+            "issues": ["Unsupported claim: year 2025 is not in the context."],
+            "final_answer": "Python is used for AI [1].",
+        },
+    )
+
+    response = ask_question(store=store, llm=llm, question="What is python used for?", k=2)
+
+    assert response.verified is False
+    assert response.verification_notes == ["Unsupported claim: year 2025 is not in the context."]
+    assert response.answer == "Python is used for AI [1]."
+
+
+def test_ask_question_rewrites_query_when_first_search_below_threshold(
+    tmp_path: Path,
+) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_query_rewrite",
+        persist_directory=tmp_path / "chroma",
+    )
+    add_chunks(
+        store,
+        [
+            Document(
+                page_content="Python is a programming language.",
+                metadata={"source": "ml.txt", "page": 1, "chunk_index": 0},
+            )
+        ],
+    )
+
+    # "Tell me about coding" embeds as [0, 0, 1] -> cosine 0.0 against python [1, 0, 0].
+    # The rewrite returns "python", so the second search finds ml.txt!
+    llm, _ = _make_scripted_llm(
+        rewrite_text="python",
+        reason_payload={
+            "reasoning": "After query rewrite, snippet [1] matched.",
+            "draft_answer": "Python is a programming language [1].",
+        },
+    )
+
+    response = ask_question(
+        store=store,
+        llm=llm,
+        question="Tell me about coding",
+        k=3,
+    )
+
+    assert response.rewritten_query == "python"
+    assert len(response.sources) == 1
+    assert response.sources[0].metadata["source"] == "ml.txt"
+    assert response.answer == "Python is a programming language [1]."
 
 
 def test_ask_question_empty_store_skips_llm(tmp_path: Path) -> None:

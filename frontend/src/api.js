@@ -88,7 +88,7 @@ export async function deleteDocument(filename) {
 
 /**
  * Call POST /api/ask with a user question and retrieval count (k).
- * Returns { answer: string, sources: Array<{ source: string, page: number | string }> }.
+ * Returns { answer, sources, reasoning, verified, verification_notes, rewritten_query }.
  */
 export async function askQuestion(question, k = 5) {
   const response = await fetch(`${API_BASE_URL}/api/ask`, {
