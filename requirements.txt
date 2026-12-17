@@ -21,10 +21,6 @@ langchain-chroma           # Chroma vector store wrapper
 langchain-google-genai
 python-dotenv
 
-
-# Web UI
-streamlit
-
 # REST API backend (for React frontend)
 fastapi
 uvicorn

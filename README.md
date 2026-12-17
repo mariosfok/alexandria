@@ -1,7 +1,7 @@
 # Alexandria
 
 > **Status: Work in Progress (Under Active Development)**
-> The end-to-end RAG pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, exposed via a **FastAPI REST API** (`src/api/server.py`) with a **React (Vite)** web frontend (`frontend/`), plus a **Streamlit Web UI** (`app.py`) and a **CLI** (`main.py`).
+> The end-to-end **Self-Checking RAG** pipeline is implemented with **LangChain**, **ChromaDB**, **HuggingFace embeddings**, and **Google Gemini**, exposed via a **FastAPI REST API** (`src/api/server.py`) with a **React (Vite)** web frontend (`frontend/`) and a **CLI** (`main.py`).
 
 A **Personal Knowledge Base Assistant** built with **Retrieval-Augmented Generation (RAG)** using **LangChain**, **ChromaDB**, **HuggingFace embeddings**, **Google Gemini**, **FastAPI**, and **React** so every stage is modular, clean, and easy to follow.
 
@@ -13,9 +13,14 @@ Alexandria lets you build a private, searchable knowledge base from your own doc
 
 - **Load Personal Documents:** Import `.txt` and `.pdf` files using LangChain's `TextLoader` and `PyMuPDFLoader` while keeping clean metadata (`source`, `file_type`, `page`).
 - **Chunk & Index Locally:** Split long documents with `RecursiveCharacterTextSplitter` and convert them into normalized vector embeddings with `HuggingFaceEmbeddings` (`paraphrase-multilingual-MiniLM-L12-v2`).
-- **Semantic Search:** Store and query chunks persistently in a local **ChromaDB** store (`langchain-chroma`) using cosine similarity, deterministic IDs (upsert), and metadata filtering.
-- **Grounded Answers with Citations:** Retrieve the most relevant chunks, pass them to **Google Gemini** (`langchain-google-genai`), and generate answers backed by **source citations**.
-- **Multiple Interfaces:** Use Alexandria through the **React (Vite) + FastAPI** web app (document upload sidebar, indexed file list, Top-K slider, grounded chat with expandable citations), the **Streamlit Web UI**, or the **CLI**.
+- **Persistent Vector Store & Clean Re-indexing:** Store and query chunks persistently in a local **ChromaDB** store (`langchain-chroma`) using cosine similarity, deterministic chunk IDs (`{source}::p{page}::c{chunk_index}`), automatic stale-chunk cleanup on re-upload, and document deletion by filename.
+- **4-Stage Self-Checking RAG with Conversation Context:**
+  - **Follow-up Contextualization:** Resolves follow-up questions using recent chat history before searching.
+  - **Stage 1 — Search:** Retrieves relevant chunks with a relevance threshold (`min_score`), automatically rewrites the query once if needed, and falls back to the highest-scoring top-K candidates.
+  - **Stage 2 — Reason & Draft:** Generates structured reasoning and a grounded Markdown draft answer with inline `[1]`, `[2]` citations using **Google Gemini** (`langchain-google-genai`).
+  - **Stage 3 — Self-Check / Verify:** Fact-checks the draft against the retrieved context for hallucinations and citation accuracy, revising the answer if issues are found.
+  - **Stage 4 — Cited Sources:** Filters the returned sources to keep only the documents actually cited in the final answer.
+- **Web App & CLI Interfaces:** Use Alexandria through the **React (Vite) + FastAPI** web app (drag-and-drop TXT/PDF upload, indexed file list with delete support, Top-K slider, grounded Markdown chat with styled `[n]` citation pills, `Verified`/`Revised` badges, and expandable `Reasoning & Self-Check` and `Sources` panels) or the **CLI** (`main.py`).
 - **Evaluation (Planned):** Measure retrieval quality (e.g., `Precision@K`, `Recall@K`) and iterate on chunking, reranking, and search strategies.
 
 ---
@@ -24,7 +29,6 @@ Alexandria lets you build a private, searchable knowledge base from your own doc
 
 ```text
 alexandria/
-├── app.py                            # Streamlit web UI for uploading docs and chatting
 ├── main.py                           # CLI for ingesting documents and asking questions
 ├── .env.example                      # Template for your GOOGLE_API_KEY
 ├── frontend/                         # React (Vite) web frontend
@@ -33,21 +37,22 @@ alexandria/
 │       ├── App.jsx                   # Root layout & shared state (status, docs, k)
 │       ├── index.css                 # Responsive styling & CSS variables
 │       └── components/
-│           ├── Sidebar.jsx           # TXT/PDF upload, indexed file list, Top-K slider
-│           └── ChatArea.jsx          # Grounded Q&A chat & expandable source citations
+│           ├── Sidebar.jsx           # Drag-and-drop upload, file list + delete, Top-K slider
+│           ├── ChatArea.jsx          # Grounded Q&A chat, history, Self-Check & Sources panels
+│           └── MarkdownAnswer.jsx    # GFM Markdown renderer with styled [n] citation pills
 ├── src/
 │   ├── api/
-│   │   └── server.py                 # FastAPI REST API (/api/health, /documents, /upload, /ask)
+│   │   └── server.py                 # FastAPI REST API (health, list/delete docs, upload, ask)
 │   ├── ingestion/
 │   │   ├── loader.py                 # LangChain TextLoader & PyMuPDFLoader + clean metadata
 │   │   └── chunker.py                # RecursiveCharacterTextSplitter wrapper
 │   ├── embeddings/
-│   │   └── embedder.py               # HuggingFaceEmbeddings setup
+│   │   └── embedder.py               # HuggingFaceEmbeddings setup (multilingual MiniLM)
 │   ├── vectorstore/
-│   │   └── chroma_store.py           # Persistent LangChain Chroma store & upsert helpers
+│   │   └── chroma_store.py           # Persistent Chroma store, upsert & delete-by-source helpers
 │   └── rag/
-│       ├── ingest.py                 # End-to-end ingestion (load -> chunk -> store)
-│       └── chain.py                  # Retriever, prompt template, and Gemini LCEL chain
+│       ├── ingest.py                 # End-to-end ingestion (load -> chunk -> cleanup -> store)
+│       └── chain.py                  # 4-stage Self-Checking RAG pipeline & Gemini LCEL chains
 ├── tests/
 │   ├── test_api.py
 │   ├── test_loader.py
@@ -93,14 +98,10 @@ alexandria/
    npm --prefix frontend run dev
    ```
 
-5. **Or run via CLI / Streamlit:**
+5. **Or run via CLI:**
    ```bash
-   # CLI
    python main.py ingest documents/
    python main.py ask "What are the main ideas in my notes?"
-
-   # Streamlit Web UI
-   streamlit run app.py
    ```
 
 6. **Run the test suite:**
