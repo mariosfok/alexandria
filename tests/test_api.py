@@ -109,3 +109,34 @@ def test_ask_blank_question_returns_400(tmp_path: Path) -> None:
     response = client.post("/api/ask", json={"question": "   ", "k": 3})
 
     assert response.status_code == 400
+
+
+def test_delete_document_removes_file_and_chunks(tmp_path: Path) -> None:
+    client = _make_test_client(tmp_path)
+
+    client.post(
+        "/api/upload",
+        files=[
+            ("files", ("a.txt", b"Python notes inside file A.", "text/plain")),
+            ("files", ("b.txt", b"Cooking notes inside file B.", "text/plain")),
+        ],
+    )
+
+    delete_resp = client.delete("/api/documents/a.txt")
+    assert delete_resp.status_code == 200
+    body = delete_resp.json()
+    assert body["deleted_file"] == "a.txt"
+    assert body["chunks_removed"] > 0
+    assert body["total_chunks"] > 0
+
+    docs_resp = client.get("/api/documents")
+    assert docs_resp.status_code == 200
+    assert docs_resp.json()["files"] == ["b.txt"]
+
+
+def test_delete_missing_document_returns_404(tmp_path: Path) -> None:
+    client = _make_test_client(tmp_path)
+
+    response = client.delete("/api/documents/missing.txt")
+
+    assert response.status_code == 404

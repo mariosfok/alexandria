@@ -6,7 +6,12 @@ import pytest
 from langchain_core.documents import Document
 from langchain_core.embeddings import Embeddings
 
-from src.vectorstore.chroma_store import add_chunks, build_chunk_id, get_vector_store
+from src.vectorstore.chroma_store import (
+    add_chunks,
+    build_chunk_id,
+    delete_document_chunks,
+    get_vector_store,
+)
 
 
 class KeywordEmbeddings(Embeddings):
@@ -175,3 +180,36 @@ def test_empty_add_and_build_chunk_id(tmp_path: Path) -> None:
         metadata={"source": "notes.pdf", "page": 3, "chunk_index": 2},
     )
     assert build_chunk_id(doc) == "notes.pdf::p3::c2"
+
+
+def test_delete_document_chunks_removes_only_matching_source(tmp_path: Path) -> None:
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_delete",
+        persist_directory=tmp_path / "chroma",
+    )
+
+    docs = [
+        Document(
+            page_content="Python note part 1.",
+            metadata={"source": "a.txt", "page": 1, "chunk_index": 0},
+        ),
+        Document(
+            page_content="Python note part 2.",
+            metadata={"source": "a.txt", "page": 1, "chunk_index": 1},
+        ),
+        Document(
+            page_content="Cooking pasta note.",
+            metadata={"source": "b.txt", "page": 1, "chunk_index": 0},
+        ),
+    ]
+    add_chunks(store, docs)
+
+    removed = delete_document_chunks(store, "a.txt")
+    assert removed == 2
+
+    remaining = store.get(include=["metadatas"])
+    assert len(remaining["ids"]) == 1
+    assert remaining["metadatas"][0]["source"] == "b.txt"
+
+    assert delete_document_chunks(store, "missing.txt") == 0

@@ -14,7 +14,7 @@ from src.embeddings.embedder import get_embeddings
 from src.ingestion.loader import SUPPORTED_EXTENSIONS
 from src.rag.chain import DEFAULT_LLM_MODEL, ask_question, get_llm
 from src.rag.ingest import ingest_path
-from src.vectorstore.chroma_store import get_vector_store
+from src.vectorstore.chroma_store import delete_document_chunks, get_vector_store
 
 
 DEFAULT_PERSIST_DIR = "data/chroma_db"
@@ -56,6 +56,14 @@ class UploadResponse(BaseModel):
 
     indexed_files: list[str]
     chunks_added: int
+    total_chunks: int
+
+
+class DeleteDocumentResponse(BaseModel):
+    """Summary returned after deleting a document from ChromaDB."""
+
+    deleted_file: str
+    chunks_removed: int
     total_chunks: int
 
 
@@ -135,6 +143,30 @@ def create_app(
         current_store = get_store()
         total_chunks, files = _extract_unique_files(current_store)
         return DocumentsResponse(total_chunks=total_chunks, files=files)
+
+    @app.delete("/api/documents/{filename}", response_model=DeleteDocumentResponse)
+    def delete_document(filename: str) -> DeleteDocumentResponse:
+        """Remove all chunks belonging to a specific indexed filename."""
+        # Path(...).name strips any directory segments for safety
+        safe_name = Path(filename).name
+        if not safe_name:
+            raise HTTPException(status_code=400, detail="Filename cannot be empty.")
+
+        current_store = get_store()
+        chunks_removed = delete_document_chunks(current_store, safe_name)
+
+        if chunks_removed == 0:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Document '{safe_name}' was not found in the knowledge base.",
+            )
+
+        total_chunks, _ = _extract_unique_files(current_store)
+        return DeleteDocumentResponse(
+            deleted_file=safe_name,
+            chunks_removed=chunks_removed,
+            total_chunks=total_chunks,
+        )
 
     @app.post("/api/upload", response_model=UploadResponse)
     async def upload_documents(files: list[UploadFile] = File(...)) -> UploadResponse:

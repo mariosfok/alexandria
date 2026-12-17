@@ -6,7 +6,7 @@ from langchain_chroma import Chroma
 
 from src.ingestion.chunker import chunk_documents
 from src.ingestion.loader import load_directory, load_file
-from src.vectorstore.chroma_store import add_chunks
+from src.vectorstore.chroma_store import add_chunks, delete_document_chunks
 
 
 def ingest_path(
@@ -30,6 +30,16 @@ def ingest_path(
 
     # Stage 2: Split documents into overlapping chunks while preserving metadata
     chunks = chunk_documents(docs, chunk_size=chunk_size, chunk_overlap=chunk_overlap)
+
+    # Remove any old chunks for the same source file(s) so re-indexing a shorter
+    # or edited version does not leave stale chunks behind
+    sources = {
+        str(doc.metadata["source"])
+        for doc in docs
+        if doc.metadata.get("source")
+    }
+    for source in sources:
+        delete_document_chunks(store, source)
 
     # Stage 3: Compute embeddings (via store) and upsert chunks with deterministic IDs
     return add_chunks(store, chunks)

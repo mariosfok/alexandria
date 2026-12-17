@@ -71,7 +71,7 @@ function App() {
           documents={documents}
           k={k}
           onChangeK={setK}
-          onUploadSuccess={refreshDocuments}
+          onDocumentsChange={refreshDocuments}
           backendOnline={status === "online"}
         />
 

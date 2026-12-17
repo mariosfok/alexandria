@@ -148,3 +148,30 @@ def test_get_llm_missing_api_key_raises_value_error(monkeypatch) -> None:
 
     with pytest.raises(ValueError, match="GOOGLE_API_KEY"):
         get_llm()
+
+
+def test_reingesting_shorter_file_removes_stale_chunks(tmp_path: Path) -> None:
+    file_path = tmp_path / "notes.txt"
+    file_path.write_text(
+        "Python RAG note sentence one. Python RAG note sentence two. "
+        "Python RAG note sentence three. Python RAG note sentence four.",
+        encoding="utf-8",
+    )
+
+    store = get_vector_store(
+        embeddings=KeywordEmbeddings(),
+        collection_name="test_reingest_cleanup",
+        persist_directory=tmp_path / "chroma",
+    )
+
+    initial_count = ingest_path(file_path, store, chunk_size=50, chunk_overlap=10)
+    assert initial_count >= 2
+
+    # Overwrite with much shorter content and re-ingest the same filename
+    file_path.write_text("Short updated note.", encoding="utf-8")
+    updated_count = ingest_path(file_path, store, chunk_size=50, chunk_overlap=10)
+
+    assert updated_count == 1
+    stored = store.get()
+    assert len(stored["ids"]) == 1
+    assert stored["documents"] == ["Short updated note."]

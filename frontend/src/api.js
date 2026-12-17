@@ -67,6 +67,26 @@ export async function uploadDocuments(files) {
 }
 
 /**
+ * Call DELETE /api/documents/{filename} to remove a file and its chunks from ChromaDB.
+ * Returns { deleted_file: string, chunks_removed: number, total_chunks: number }.
+ */
+export async function deleteDocument(filename) {
+  // encodeURIComponent safely encodes spaces or Greek characters in filenames for URLs
+  const response = await fetch(
+    `${API_BASE_URL}/api/documents/${encodeURIComponent(filename)}`,
+    {
+      method: "DELETE",
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(await extractErrorMessage(response));
+  }
+
+  return response.json();
+}
+
+/**
  * Call POST /api/ask with a user question and retrieval count (k).
  * Returns { answer: string, sources: Array<{ source: string, page: number | string }> }.
  */

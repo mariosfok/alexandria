@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
-import { uploadDocuments } from "../api";
+import { deleteDocument, uploadDocuments } from "../api";
 
 /**
- * Left sidebar for uploading TXT/PDF documents, viewing indexed files,
+ * Left sidebar for uploading TXT/PDF documents, viewing or deleting indexed files,
  * and adjusting the Top-K retrieval parameter.
  */
-function Sidebar({ documents, k, onChangeK, onUploadSuccess, backendOnline }) {
+function Sidebar({ documents, k, onChangeK, onDocumentsChange, backendOnline }) {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
+  const [deletingFile, setDeletingFile] = useState(null);
   const [feedback, setFeedback] = useState(null); // { type: "success" | "error", text: string }
 
   // useRef gives direct access to the <input type="file"> DOM element so we can reset it after upload
@@ -37,7 +38,7 @@ function Sidebar({ documents, k, onChangeK, onUploadSuccess, backendOnline }) {
         fileInputRef.current.value = "";
       }
       // Tell the parent App component to refresh the document list from the backend
-      await onUploadSuccess();
+      await onDocumentsChange();
     } catch (err) {
       setFeedback({
         type: "error",
@@ -45,6 +46,33 @@ function Sidebar({ documents, k, onChangeK, onUploadSuccess, backendOnline }) {
       });
     } finally {
       setIsUploading(false);
+    }
+  }
+
+  async function handleDelete(filename) {
+    // Ask the user to confirm before deleting chunks from the database
+    if (!window.confirm(`Remove "${filename}" from the knowledge base?`)) {
+      return;
+    }
+
+    setDeletingFile(filename);
+    setFeedback(null);
+
+    try {
+      const result = await deleteDocument(filename);
+      setFeedback({
+        type: "success",
+        text: `Removed "${result.deleted_file}" (${result.chunks_removed} chunks).`,
+      });
+      // Refresh the document count and list in the parent App component
+      await onDocumentsChange();
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        text: err.message,
+      });
+    } finally {
+      setDeletingFile(null);
     }
   }
 
@@ -63,14 +91,19 @@ function Sidebar({ documents, k, onChangeK, onUploadSuccess, backendOnline }) {
           accept=".txt,.pdf"
           multiple
           onChange={handleFileChange}
-          disabled={!backendOnline || isUploading}
+          disabled={!backendOnline || isUploading || deletingFile !== null}
         />
 
         <button
           type="button"
           className="primary-btn"
           onClick={handleUpload}
-          disabled={!backendOnline || selectedFiles.length === 0 || isUploading}
+          disabled={
+            !backendOnline ||
+            selectedFiles.length === 0 ||
+            isUploading ||
+            deletingFile !== null
+          }
         >
           {isUploading ? "Indexing..." : "Index uploaded files"}
         </button>
@@ -92,7 +125,19 @@ function Sidebar({ documents, k, onChangeK, onUploadSuccess, backendOnline }) {
         ) : (
           <ul className="file-list">
             {documents.files.map((filename) => (
-              <li key={filename}>{filename}</li>
+              <li key={filename} className="file-item">
+                <span className="file-name">{filename}</span>
+                <button
+                  type="button"
+                  className="delete-btn"
+                  onClick={() => handleDelete(filename)}
+                  disabled={!backendOnline || isUploading || deletingFile !== null}
+                  aria-label={`Delete ${filename}`}
+                  title={`Delete ${filename}`}
+                >
+                  {deletingFile === filename ? "..." : "×"}
+                </button>
+              </li>
             ))}
           </ul>
         )}

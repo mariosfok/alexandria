@@ -60,3 +60,21 @@ def add_chunks(store: Chroma, chunks: list[Document]) -> int:
     # chunks with the same ID are updated instead of duplicated
     store.add_documents(chunks, ids=ids)
     return len(chunks)
+
+
+def delete_document_chunks(store: Chroma, source: str) -> int:
+    """Delete all stored chunks that belong to a given source filename.
+
+    Returns:
+        The number of chunks removed from ChromaDB.
+    """
+    # Query Chroma for only the chunk IDs whose metadata["source"] matches `source`
+    matching = store.get(where={"source": source}, include=[])
+    ids = matching.get("ids") or []
+
+    if not ids:
+        return 0
+
+    # Remove all matching chunk IDs from the vector store
+    store.delete(ids=ids)
+    return len(ids)
